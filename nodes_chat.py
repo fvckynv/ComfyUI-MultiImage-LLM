@@ -337,6 +337,40 @@ class LLMChat:
                     },
                 ),
                 "image_max_count": ("INT", {"default": 16, "min": 1, "max": 64}),
+                "temperature": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 2.0, "step": 0.05}),
+                "top_p": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
+                "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFFFFFFFFFF}),
+                "thinking": (
+                    ["default", "on", "off"],
+                    {
+                        "default": "default",
+                        "tooltip": "default sends nothing. The PE models only support "
+                        "on/off and ignore effort levels.",
+                    },
+                ),
+                "json_mode": ("BOOLEAN", {"default": False}),
+                "stop": (
+                    "STRING",
+                    {
+                        "multiline": False,
+                        "default": "",
+                        "tooltip": "One stop sequence per line, or a JSON array of strings.",
+                    },
+                ),
+                "unload_after": (
+                    ["off", "this", "all"],
+                    {
+                        "default": "off",
+                        "tooltip": "Free VRAM once the answer is in, so downstream image "
+                        "generation has room. 'this' unloads the model just used, 'all' "
+                        "unloads everything. Goes through LM Studio's native API.",
+                    },
+                ),
+                "timeout_sec": ("INT", {"default": 300, "min": 10, "max": 3600}),
+                # --- added later: keep new widgets at the END ---
+                # ComfyUI restores a saved workflow's widgets positionally, so a
+                # widget inserted in the middle shifts every value after it. These
+                # four must stay last or old workflows load with the wrong numbers.
                 "context_mode": (
                     ["off", "session"],
                     {
@@ -373,36 +407,6 @@ class LLMChat:
                         "from an empty history. Ignored when context_mode=off.",
                     },
                 ),
-                "temperature": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 2.0, "step": 0.05}),
-                "top_p": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
-                "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFFFFFFFFFF}),
-                "thinking": (
-                    ["default", "on", "off"],
-                    {
-                        "default": "default",
-                        "tooltip": "default sends nothing. The PE models only support "
-                        "on/off and ignore effort levels.",
-                    },
-                ),
-                "json_mode": ("BOOLEAN", {"default": False}),
-                "stop": (
-                    "STRING",
-                    {
-                        "multiline": False,
-                        "default": "",
-                        "tooltip": "One stop sequence per line, or a JSON array of strings.",
-                    },
-                ),
-                "unload_after": (
-                    ["off", "this", "all"],
-                    {
-                        "default": "off",
-                        "tooltip": "Free VRAM once the answer is in, so downstream image "
-                        "generation has room. 'this' unloads the model just used, 'all' "
-                        "unloads everything. Goes through LM Studio's native API.",
-                    },
-                ),
-                "timeout_sec": ("INT", {"default": 300, "min": 10, "max": 3600}),
             },
         }
 
