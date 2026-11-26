@@ -42,6 +42,13 @@ resizes to the first image. A plain ComfyUI list is no better: a node without
 `INPUT_IS_LIST` then runs **once per image**. `images_pipe` carries the whole set
 as one opaque value, so every image arrives at its own resolution in a single call.
 
+Muting is a frontend concept only: a muted thumbnail is stored as
+`{"name": ..., "off": true}` in the node's hidden `files` widget, and the loader
+skips it while building `images_pipe`. Because `<imageN>` numbering is assigned
+over the **enabled** images, muting one in the middle renumbers the rest — a
+prompt that says `<image2>` keeps pointing at the second visible image, not the
+second file on disk.
+
 ## VRAM: budget, load, evict
 
 A prompt enhancer and the diffusion model often will not both fit — a Q4 PE model

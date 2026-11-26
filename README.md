@@ -12,12 +12,33 @@ and nothing is hard-wired to one model.
 - Optional persistent conversation context
 - No extra dependencies — only what ComfyUI already ships
 
+## One loader, any number of references
+
+The **Multi Image Loader** is the part that changes how you work. Drop up to 16
+images into it and one `images_pipe` wire hands **all of them — each at its own
+resolution — to `LLM Chat`, the hint resolver and `Qwen Image 2.1 Multi-Ref
+Encode` at once**. One node, one wire, any count from zero to sixteen.
+
+And you never rebuild the graph to change *which* references take part:
+
+| Gesture | What it does |
+|---|---|
+| **Click** a thumbnail | mute / unmute it. The image stays visible but greyed out with a `屏蔽` badge, and is skipped — `<image1>`, `<image2>` … renumber over the enabled ones |
+| **Double-click** | preview it full size |
+| Drag a thumbnail | reorder; the pipe follows the new order |
+| `清空` | drop them all |
+
+Compare that with the usual route: a batch forces every image to one size, a list
+runs the node once per image, and one `Load Image` per reference means adding
+nodes and rewiring the encoder for every combination you want to try. Here you
+tick references on and off in place.
+
 ## The nodes
 
 | Node | Class | What it does |
 |---|---|---|
 | **LLM Chat** | `LLMChat` | Sends your prompt plus every image from `images_pipe` to the endpoint. System prompt comes from `prompts/*.txt` or your LM Studio presets. Optional saved conversation (`context_mode = session`). |
-| **Multi Image Loader** | `MultiImageLoader` | Drag & drop up to 16 images. `images_pipe` carries them all, each at its own size. |
+| **Multi Image Loader** | `MultiImageLoader` | Drag & drop up to 16 images. Click a thumbnail to mute it, double-click to preview, drag to reorder — and `images_pipe` carries every enabled image, each at its own size. |
 | **LM Studio Load Model** | `LMStudioLoadModel` | Sets context length, flash attention, KV offload and batch sizes through LM Studio's API — and refuses a load that would not leave VRAM for the diffusion model. |
 | **PE Hint Resolve** | `PEHintResolve` | Turns a JSON answer into a prompt plus exact pixel size. |
 | **Qwen Image 2.1 Multi-Ref Encode** | `QwenImage21MultiRefEncode` | Feeds any number of references — including none — to Qwen-Image 2.1. |
