@@ -157,7 +157,7 @@ def _to_data_url(tensor) -> str:
 
 
 class LLMChat:
-    CATEGORY = "Qwen PE"
+    CATEGORY = "LLM"
     FUNCTION = "chat"
     DESCRIPTION = (
         "Chat with any OpenAI-compatible LLM. Sends every image from images_pipe "
@@ -394,7 +394,7 @@ def _register_routes() -> None:
 
     from server import PromptServer
 
-    @PromptServer.instance.routes.get("/qwen_pe/presets")
+    @PromptServer.instance.routes.get("/multiimage_llm/presets")
     async def _presets_route(request):
         try:
             return web.json_response({"presets": list_presets()})

@@ -25,7 +25,7 @@ const TARGETS = {
   LLMChat: {
     label: "刷新预设",
     widget: "system_prompt",
-    route: () => "/qwen_pe/presets",
+    route: () => "/multiimage_llm/presets",
     pick: (data) => data?.presets,
     empty: "读不到预设",
   },

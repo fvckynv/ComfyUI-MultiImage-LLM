@@ -1,12 +1,15 @@
-"""Qwen-Image 2.1 prompt-enhancer pipeline for ComfyUI — one self-contained pack.
+"""Multi-Image LLM for ComfyUI — one self-contained node pack.
 
-Everything the PE workflow needs lives here, so a fresh install is a single
-folder copy and nothing has to be patched afterwards:
+The pack is built around ``LLM Chat``: send N reference images at native
+resolution to any OpenAI-compatible endpoint, with the system prompt picked
+from ``prompts/*.txt``. Everything else is the plumbing that makes that useful
+inside a graph, so a fresh install is a single folder copy and nothing has to
+be patched afterwards:
 
-    Multi Image Loader        drag & drop N images -> N sockets + one pipe
-    LM Studio Load Model      load parameters, plus a VRAM budget it enforces
     LLM Chat                  any OpenAI-compatible endpoint; multi-image at
                               native size; system prompts from prompts/
+    Multi Image Loader        drag & drop N images -> N sockets + one pipe
+    LM Studio Load Model      load parameters, plus a VRAM budget it enforces
     PE Hint Resolve           JSON hint -> prompt + exact width/height
     Qwen Image 2.1 Multi-Ref Encode   all references over ONE wire
 

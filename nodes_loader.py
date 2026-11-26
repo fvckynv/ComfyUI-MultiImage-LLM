@@ -92,7 +92,7 @@ def _fit_to(tensor: torch.Tensor, height: int, width: int) -> torch.Tensor:
 
 
 class MultiImageLoader:
-    CATEGORY = "Qwen PE"
+    CATEGORY = "LLM"
     FUNCTION = "load"
     DESCRIPTION = (
         "Drag & drop up to 16 images. The image_N sockets appear and disappear with "

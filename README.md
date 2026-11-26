@@ -1,29 +1,35 @@
-# Qwen-Image PE Pipeline for ComfyUI
+# Multi-Image LLM for ComfyUI
 
-One self-contained node pack for the **Qwen-Image 2.1 prompt-enhancer (PE)**
-workflow: drop in reference images, have a local rewriter turn a short
-instruction into a full JSON hint, and feed the result straight into
-Qwen-Image 2.1 — with every load parameter under the workflow's control.
+A node pack built around one node: **LLM Chat**. It sends every reference image
+at its native resolution to any OpenAI-compatible endpoint (LM Studio, Ollama,
+llama.cpp, OpenRouter, …), takes its system prompt from a folder of `.txt` files
+you control, and hands the answer back as text — so a local model can rewrite,
+caption, describe or plan, using as many images as the graph can supply.
 
-Nothing else has to be installed, and nothing has to be patched afterwards.
-Wiring this up from generic building blocks instead needs two third-party packs
-plus manual edits to both of them.
+The rest of the pack is the plumbing that makes that useful inside a workflow:
+load N images into one pipe at native size, drive LM Studio's load parameters
+from the graph (with a VRAM budget it enforces), turn a structured answer into a
+prompt plus exact pixel size, and feed any number of references into
+Qwen-Image 2.1.
 
-The chat node is generic, not PE-specific: it talks to any OpenAI-compatible
-endpoint and takes its system prompt from a folder you can drop your own files
-into. The PE contracts are simply the presets that ship with it.
+The Qwen-Image 2.1 prompt-enhancer (PE) workflow is what this pack was built
+for, and its prompt contracts ship in `prompts/` — but the chat node is not tied
+to them. Point it at your own endpoint, drop your own system prompts in, and it
+is a general multi-image LLM node. Wiring that flow up from generic building
+blocks instead needs two third-party packs plus manual edits to both of them;
+here nothing else has to be installed, and nothing has to be patched afterwards.
 
 ## Nodes
 
 | Node | Class | What it does |
 |---|---|---|
+| **LLM Chat (Multi-Image / Presets)** | `LLMChat` | Any OpenAI-compatible endpoint. Sends every image from `images_pipe` at its native resolution, picks its system prompt from a dropdown of `prompts/*.txt`, and can evict the model afterwards to free VRAM. |
 | **Multi Image Loader** | `MultiImageLoader` | Drag & drop up to 16 images. Output sockets appear and disappear with the count, and `images_pipe` carries them all over one wire **at native resolution**. Reorder by dragging thumbnails. |
 | **LM Studio Load Model** | `LMStudioLoadModel` | Loads a model with explicit context length / flash attention / KV offload / batch sizes / prediction slots through LM Studio's native API, and optionally **refuses to load a configuration that would not leave enough VRAM for the diffusion model**. The model dropdown refreshes without restarting ComfyUI. |
-| **LLM Chat (Multi-Image / Presets)** | `LLMChat` | Any OpenAI-compatible endpoint. Sends every image from `images_pipe` at its native resolution, picks its system prompt from a dropdown of `prompts/*.txt`, and can evict the model afterwards to free VRAM. |
 | **PE Hint Resolve** | `PEHintResolve` | Pulls the prompt out of the answer and resolves `wh_ratio` / `ratio_follow` into exact pixels. Tolerates fences, surrounding prose and trailing commas; degrades to 0x0 instead of failing when a size cannot be determined. |
 | **Qwen Image 2.1 Multi-Ref Encode** | `QwenImage21MultiRefEncode` | Encodes every reference from a single `images_pipe` connection — **any number, including none** — so one node serves both image editing and text-to-image. Delegates to ComfyUI's own `TextEncodeQwenImage21`. |
 
-All five appear under the **`Qwen PE`** category.
+All five appear under the **`LLM`** category.
 
 ### Text-to-image needs no images
 
@@ -35,8 +41,6 @@ already reports `wh_ratio`-based sizes for the T2I contract.
 
 The encoder used to refuse an empty pipe. That was a bug: it made the node
 unusable for T2I, which is half of what Qwen-Image 2.1 does.
-
-### Reading what happened
 
 ### Reading what happened
 
@@ -52,14 +56,14 @@ and prints it: it appears on the node itself and in the ComfyUI console. The
 **ComfyUI Manager / registry**
 
 ```
-comfy node install qwen-image-pe
+comfy node install multiimage-llm
 ```
 
 **Git**
 
 ```bash
 cd ComfyUI/custom_nodes
-git clone https://github.com/<you>/comfyui_qwen_pe.git
+git clone https://github.com/fvckynv/ComfyUI-MultiImage-LLM.git
 ```
 
 **Manual** — copy this folder into `ComfyUI/custom_nodes/`.
@@ -271,7 +275,7 @@ a system prompt, and a preset holding nothing but sampling settings has nothing 
 offer it.
 
 ```bash
-cd ComfyUI/custom_nodes/comfyui_qwen_pe
+cd ComfyUI/custom_nodes/ComfyUI-MultiImage-LLM
 cp my-assistant.txt prompts/          # shows up after a restart
 ```
 

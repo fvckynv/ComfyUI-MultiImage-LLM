@@ -217,7 +217,7 @@ def dims_from_ratio(ratio_w: float, ratio_h: float, megapixels: float, multiple:
 
 
 class PEHintResolve:
-    CATEGORY = "Qwen PE"
+    CATEGORY = "LLM"
     FUNCTION = "resolve"
     DESCRIPTION = (
         "Strip the JSON wrapper off an LLM hint and resolve wh_ratio / ratio_follow "

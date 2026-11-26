@@ -156,7 +156,7 @@ def _report(model: str, lines: list[str]):
 
 
 class LMStudioLoadModel:
-    CATEGORY = "Qwen PE"
+    CATEGORY = "LLM"
     FUNCTION = "load"
     DESCRIPTION = (
         "Load an LM Studio model with explicit context length, flash attention, "

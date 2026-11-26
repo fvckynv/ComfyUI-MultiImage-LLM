@@ -20,7 +20,7 @@ from __future__ import annotations
 
 
 class QwenImage21MultiRefEncode:
-    CATEGORY = "Qwen PE"
+    CATEGORY = "LLM"
     FUNCTION = "encode"
     DESCRIPTION = (
         "Encode any number of reference images — including none — from one "
