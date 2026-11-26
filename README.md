@@ -40,12 +40,56 @@ tick references on and off in place.
 | **LLM Chat** | `LLMChat` | Sends your prompt plus every image from `images_pipe` to the endpoint. System prompt comes from `prompts/*.txt` or your LM Studio presets. Optional saved conversation (`context_mode = session`). |
 | **Multi Image Loader** | `MultiImageLoader` | Drag & drop up to 16 images. Click a thumbnail to mute it, double-click to preview, drag to reorder — and `images_pipe` carries every enabled image, each at its own size. |
 | **LM Studio Load Model** | `LMStudioLoadModel` | Sets context length, flash attention, KV offload and batch sizes through LM Studio's API — and refuses a load that would not leave VRAM for the diffusion model. |
-| **PE Hint Resolve** | `PEHintResolve` | Turns a JSON answer into a prompt plus exact pixel size. |
-| **Qwen Image 2.1 Multi-Ref Encode** | `QwenImage21MultiRefEncode` | Feeds any number of references — including none — to Qwen-Image 2.1. |
+| **PE Hint Resolve** | `PEHintResolve` | The PE models answer with a JSON hint, not text. This turns that hint into a prompt plus an exact pixel size. |
+| **Qwen Image 2.1 Multi-Ref Encode** | `QwenImage21MultiRefEncode` | One `images_pipe` becomes any number of reference sockets on ComfyUI's own Qwen encoder — including zero, which is text-to-image. |
 
 All five live under the **`LLM`** category.
 
 <img src="images/llm-chat.png" width="300" alt="The LLM Chat node — the optional context widgets sit at the bottom">
+
+## The PE models answer in JSON, not text
+
+A **Qwen-Image 2.1 prompt-enhancer (PE)** model does not return a prompt. It
+returns a hint:
+
+```json
+{"rewritten_prompt": "a young woman in a red coat, ...", "wh_ratio": "16:9", "ratio_follow": "<image1>"}
+```
+
+`wh_ratio` and `ratio_follow` are alternatives — `ratio_follow` names a reference
+image and wins when both appear, because it gives an exact pixel size instead of
+one derived from a megapixel budget. Diffusion wants plain text plus a size, so
+**PE Hint Resolve** sits in between:
+
+- pulls `rewritten_prompt` out of the answer — through ` ```json ` fences, prose
+  around it, trailing commas and single-quoted keys — and names the repair it used
+  in `report`
+- turns `wh_ratio` into `width` / `height` at your megapixel budget (1 MP is
+  1024×1024; each side snaps to a multiple of 8)
+- with `ratio_follow: "<image1>"`, measures that reference from the same
+  `images_pipe` to get its real size — no second image connection
+- when no size can be determined it returns `0×0` and says why in `report`
+  instead of failing the run, since a workflow may take its size elsewhere
+
+Outputs: `prompt`, `width`, `height`, `report`. The prompt is what the encoder
+wants; `width` / `height` drive an `EmptyLatentImage`.
+
+## References without rewiring
+
+ComfyUI's own `TextEncodeQwenImage21` gives every reference its own socket, so a
+second reference is a second wire and a third is a third. **Qwen Image 2.1
+Multi-Ref Encode** takes the whole `images_pipe` instead and forwards it to
+ComfyUI's encoder, so the wiring is identical whether you feed it one reference
+or sixteen.
+
+Two details worth knowing:
+
+- **Zero references is a mode, not an error.** With an empty pipe it takes the
+  text-only path and returns a `resolution × resolution` latent — that is
+  text-to-image. The first published version wrongly refused it.
+- `resolution` (default 1024) is the *reference* budget: each reference is resized
+  to about `resolution²` pixels, preserving its aspect ratio. Set `0` to keep
+  every reference at its own size, rounded to 32.
 
 ## Install
 

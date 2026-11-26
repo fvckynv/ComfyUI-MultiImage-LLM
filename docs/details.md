@@ -146,6 +146,23 @@ raises with the reason instead of inventing a prompt. The repairs never touch
 string contents: a prompt containing `,}`, an apostrophe, an escaped quote or a
 backslash comes through byte-for-byte.
 
+### Turning a hint into pixels
+
+`wh_ratio` is resolved against a megapixel budget: 1 MP is 1024×1024, each side is
+`sqrt(area / (w_ratio * h_ratio))` times its ratio, and every side snaps to the
+nearest multiple of `multiple` (default 8) — the same maths as ComfyUI's own
+Resolution Selector. `ratio_follow: "<imageN>"` skips that and reports the named
+reference's real pixel size, which is why the resolver also takes `images_pipe`.
+
+If neither field yields a size, the node returns `0×0` and explains itself in
+`report` instead of raising: a workflow may well take its size from elsewhere, and
+the prompt is still good. Only a hint with no prompt text at all raises.
+
+The un-contracted fine-tunes sometimes answer with `rewritten_instruction` instead
+of `rewritten_prompt`, or with `rewritten` / `prompt` / `instruction`. All of those
+are read — and flagged in `report`, because the miss is a signal that the system
+prompt contract was not applied.
+
 ## System prompt presets
 
 The chat node's `system_prompt` dropdown draws from three sources:
