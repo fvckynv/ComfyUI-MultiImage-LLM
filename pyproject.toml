@@ -1,6 +1,6 @@
 [project]
 name = "multiimage-llm"
-version = "1.1.3"
+version = "1.1.4"
 description = "ComfyUI nodes for local-LLM prompt work: send N reference images at native resolution to any OpenAI-compatible endpoint, control LM Studio's load parameters, and turn the answer into a prompt plus exact pixel size. Ships Qwen-Image 2.1 prompt-enhancer presets and a multi-reference encoder."
 license = { file = "LICENSE" }
 requires-python = ">=3.10"

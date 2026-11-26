@@ -28,6 +28,7 @@ anything. Only a brand-new preset needs the node's refresh button.
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
 import pathlib
@@ -44,6 +45,11 @@ CUSTOM_PRESET = "(custom)"
 _SUFFIX = ".preset.json"
 _HUB_FILE = "preset.json"
 _SYSTEM_PROMPT_KEY = "llm.prediction.systemPrompt"
+
+
+def _fingerprint(text: str) -> str:
+    """Whitespace-insensitive hash, so a copy is recognised as a copy."""
+    return hashlib.sha256(" ".join(text.split()).encode("utf-8")).hexdigest()
 
 
 def list_local() -> List[str]:
@@ -107,8 +113,34 @@ def list_lmstudio() -> List[str]:
 
 
 def list_presets() -> List[str]:
-    """Everything the ``system_prompt`` dropdown offers, plus the escape hatch."""
-    return list_local() + [LM_PREFIX + n for n in list_lmstudio()] + [CUSTOM_PRESET]
+    """Everything the ``system_prompt`` dropdown offers, plus the escape hatch.
+
+    An LM Studio preset that holds the same text as a bundled contract is left
+    out: the pack ships ``pe_i2i.txt`` and the LM Studio preset someone made from
+    it carries the identical text, so listing both just shows the same prompt
+    twice under two names. The comparison ignores whitespace.
+    """
+    local = list_local()
+
+    seen = set()
+    for name in local:
+        try:
+            seen.add(_fingerprint(read_local(name)))
+        except OSError:
+            pass
+
+    lm_names: List[str] = []
+    for name in list_lmstudio():
+        text = read_lmstudio(name)
+        if text is None:
+            continue
+        fingerprint = _fingerprint(text)
+        if fingerprint in seen:  # a copy of something already listed
+            continue
+        seen.add(fingerprint)
+        lm_names.append(name)
+
+    return local + [LM_PREFIX + n for n in lm_names] + [CUSTOM_PRESET]
 
 
 def read_preset(value: str) -> str:

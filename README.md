@@ -137,6 +137,9 @@ The `system_prompt` dropdown lists the `.txt` files in `prompts/` plus every LM
 Studio preset that carries a system prompt (marked `[LM]`). Drop your own `.txt`
 in and restart. `(custom)` falls back to the text box, which also works as a link.
 
+A preset whose text is a copy of a bundled contract is hidden from the list, so
+the same prompt never appears twice under two names.
+
 ## Requirements
 
 ComfyUI 0.3.40 or newer. `LLMChat` works with anything that speaks
