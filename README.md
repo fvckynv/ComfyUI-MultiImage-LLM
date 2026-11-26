@@ -23,7 +23,7 @@ here nothing else has to be installed, and nothing has to be patched afterwards.
 
 | Node | Class | What it does |
 |---|---|---|
-| **LLM Chat (Multi-Image / Presets)** | `LLMChat` | Any OpenAI-compatible endpoint. Sends every image from `images_pipe` at its native resolution, picks its system prompt from a dropdown of `prompts/*.txt`, and can evict the model afterwards to free VRAM. |
+| **LLM Chat (Multi-Image / Presets)** | `LLMChat` | Any OpenAI-compatible endpoint. Sends every image from `images_pipe` at its native resolution, picks its system prompt from a dropdown of `prompts/*.txt`, and can evict the model afterwards to free VRAM. Optional saved conversation context (`context_mode = session`). |
 | **Multi Image Loader** | `MultiImageLoader` | Drag & drop up to 16 images. Output sockets appear and disappear with the count, and `images_pipe` carries them all over one wire **at native resolution**. Reorder by dragging thumbnails. |
 | **LM Studio Load Model** | `LMStudioLoadModel` | Loads a model with explicit context length / flash attention / KV offload / batch sizes / prediction slots through LM Studio's native API, and optionally **refuses to load a configuration that would not leave enough VRAM for the diffusion model**. The model dropdown refreshes without restarting ComfyUI. |
 | **PE Hint Resolve** | `PEHintResolve` | Pulls the prompt out of the answer and resolves `wh_ratio` / `ratio_follow` into exact pixels. Tolerates fences, surrounding prose and trailing commas; degrades to 0x0 instead of failing when a size cannot be determined. |
@@ -259,6 +259,34 @@ What it will **not** do is guess. A truncated object, a bare array, or plain pro
 raises with the reason rather than inventing a prompt. And the repairs never touch
 string contents: a prompt containing `,}`, an apostrophe, an escaped quote or a
 backslash comes through byte-for-byte.
+
+## Conversation context (optional)
+
+Every run is one stateless exchange — system prompt, then your turn. That is what
+a rewriter wants: same input, same answer.
+
+`context_mode = session` turns the node into a conversation instead:
+
+| Input | What it does |
+|---|---|
+| `context_mode` | `off` (default) or `session`. |
+| `session_name` | Which conversation to use; `default` unless you want several. |
+| `context_turns` | How many previous exchanges to replay (default 4; `0` replays none but still records). |
+| `context_reset` | Clear the session before asking, so this run starts empty. |
+
+The history is one JSON file per session, at
+`ComfyUI/user/multiimage_llm/sessions/<session_name>.json`, written atomically
+after the answer arrives. It survives restarts and is not tied to a workflow, so
+two graphs using the same `session_name` share one conversation — use different
+names to keep them apart.
+
+Only text is remembered. Images from an earlier turn are **not** re-sent; the
+replayed turn notes `（本轮附带 N 张参考图…）` instead, so a long conversation never
+re-uploads (or re-decodes) its history. The node's `history` output returns the
+current session as JSON, for saving or inspecting.
+
+To start over: delete the file, or tick `context_reset` for one run. Replay is
+capped at `context_turns` exchanges and 24 000 characters.
 
 ## System prompt presets
 
