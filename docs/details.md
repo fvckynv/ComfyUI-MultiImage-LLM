@@ -163,6 +163,19 @@ of `rewritten_prompt`, or with `rewritten` / `prompt` / `instruction`. All of th
 are read — and flagged in `report`, because the miss is a signal that the system
 prompt contract was not applied.
 
+## Caching and the seed control
+
+ComfyUI caches a node's outputs and skips it when neither it nor its ancestors
+changed. The seed is the one input that silently defeats that: ComfyUI gives every
+INT named `seed` (or `noise_seed`) a *control after generate* widget that defaults
+to **randomize**, so a fresh seed is sent on each queue, the cache key changes, and
+the model is asked again even though nothing else changed.
+
+This node declares that control as `fixed`, so queueing an unchanged graph reuses
+the previous answer. Set the control to `randomize` — or just edit the seed value —
+when a new answer is what you want. Changing the prompt, the images or any other
+input invalidates the cache as usual.
+
 ## System prompt presets
 
 The chat node's `system_prompt` dropdown draws from three sources:

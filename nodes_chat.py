@@ -339,7 +339,23 @@ class LLMChat:
                 "image_max_count": ("INT", {"default": 16, "min": 1, "max": 64}),
                 "temperature": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 2.0, "step": 0.05}),
                 "top_p": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
-                "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFFFFFFFFFF}),
+                "seed": (
+                    "INT",
+                    {
+                        "default": -1,
+                        "min": -1,
+                        "max": 0xFFFFFFFFFFFFFFFF,
+                        # ComfyUI gives any INT named ``seed`` a "control after
+                        # generate" widget that defaults to *randomize* — a new
+                        # seed every queue, i.e. a changed cache key and a fresh
+                        # LLM request every time. Default it to fixed instead;
+                        # switch it to randomize when a new answer is wanted.
+                        "control_after_generate": "fixed",
+                        "tooltip": "Sent to the server when >= 0. The widget above "
+                        "defaults to 'fixed', so queueing the same graph reuses the "
+                        "cached answer instead of asking the model again.",
+                    },
+                ),
                 "thinking": (
                     ["default", "on", "off"],
                     {
