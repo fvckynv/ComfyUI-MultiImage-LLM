@@ -13,3 +13,6 @@ desktop.ini
 .idea/
 .vscode/
 *.swp
+
+# conversation memory fallback (normally under ComfyUI/user/multiimage_llm/)
+sessions/

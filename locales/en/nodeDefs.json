@@ -65,7 +65,7 @@
   },
   "LLMChat": {
     "display_name": "LLM Chat (Multi-Image / Presets)",
-    "description": "Chat with any OpenAI-compatible LLM. Sends every image from images_pipe at its native resolution, and takes its system prompt from a dropdown of the .txt files in prompts/.",
+    "description": "Chat with any OpenAI-compatible LLM. Sends every image from images_pipe at its native resolution, and takes its system prompt from a dropdown of the .txt files in prompts/. Stateless by default; switch context_mode to session to replay and record a saved conversation.",
     "inputs": {
       "api_base_url": {
         "name": "API Base URL",
@@ -86,7 +86,7 @@
       },
       "user_prompt": {
         "name": "User Prompt",
-        "tooltip": "What you want to ask. Sent as the single user turn; no history is kept."
+        "tooltip": "What you want to ask. Sent as the user turn; with context_mode=session the previous exchanges are replayed ahead of it."
       },
       "max_tokens": {
         "name": "Max Tokens",
@@ -103,6 +103,26 @@
       "image_max_count": {
         "name": "Max Images",
         "tooltip": "Upper bound on how many images from the pipe are sent."
+      },
+      "context_mode": {
+        "name": "Context Mode",
+        "tooltip": "off = one stateless turn. session = replay the last exchanges from a saved session and write this one back.",
+        "options": {
+          "off": "Off (stateless)",
+          "session": "Session (persistent)"
+        }
+      },
+      "session_name": {
+        "name": "Session Name",
+        "tooltip": "Which saved conversation to use. Files live in user/multiimage_llm/sessions/<name>.json."
+      },
+      "context_turns": {
+        "name": "Context Turns",
+        "tooltip": "How many previous exchanges to replay. 0 sends none but still records this run."
+      },
+      "context_reset": {
+        "name": "Reset Context",
+        "tooltip": "Clear the session before asking, so this run starts with an empty history."
       },
       "temperature": {
         "name": "Temperature",
