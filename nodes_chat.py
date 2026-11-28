@@ -19,13 +19,8 @@ takes effect on the next queue. ``(custom)`` falls back to the
 ``system_prompt_text`` box, which also works as a linkable override — the text
 box wins whenever it is non-empty.
 
-By default each call is a fresh single-turn exchange: system message plus one
-user message, no history — what stateless rewriters and captioners expect.
-``context_mode = "session"`` turns on a persistent conversation instead: the
-last ``context_turns`` exchanges are replayed, and this run's question and
-answer are written back to a per-``session_name`` JSON file under ComfyUI's
-``user/`` directory, so the next queue continues where the last one stopped.
-Only text is remembered; images from earlier turns are not re-sent.
+Each call is a fresh single-turn exchange: system message plus one user message.
+No history is kept, which is what stateless rewriters and captioners expect.
 """
 
 from __future__ import annotations
@@ -33,8 +28,6 @@ from __future__ import annotations
 import base64
 import io
 import json
-import os
-import time
 from typing import List
 
 import numpy as np
@@ -78,96 +71,6 @@ def parse_stop(text) -> List[str]:
         if isinstance(parsed, list) and all(isinstance(x, str) for x in parsed):
             return parsed
     return [line for line in raw.splitlines() if line.strip()]
-
-
-# --- optional conversation memory -------------------------------------------
-#
-# ComfyUI runs a node once per queue and keeps no state between runs, so a
-# "conversation" has to live somewhere on disk. One JSON file per session name,
-# under ComfyUI's own ``user/`` directory, written atomically after the answer
-# arrives. ``context_mode = "off"`` touches none of this.
-
-_KEEP_MESSAGES = 200  # hard cap on how long a session file may grow
-_PROMPT_CHAR_BUDGET = 24000  # cap on how much history one request replays
-
-
-def _session_dir() -> str:
-    """``<ComfyUI>/user/multiimage_llm/sessions``; the pack folder as a fallback."""
-    try:
-        import folder_paths
-
-        base = folder_paths.get_user_directory()
-    except Exception:
-        base = None
-    if not base:
-        base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sessions")
-    path = os.path.join(base, "multiimage_llm", "sessions")
-    os.makedirs(path, exist_ok=True)
-    return path
-
-
-def _session_file(name: str) -> str:
-    safe = "".join(c if (c.isalnum() or c in "._-") else "_" for c in str(name or ""))[:64]
-    return os.path.join(_session_dir(), (safe or "default") + ".json")
-
-
-def load_session(name: str) -> list:
-    """Stored turns as ``[{"role": "user"|"assistant", "content": str}]``."""
-    path = _session_file(name)
-    try:
-        with open(path, encoding="utf-8") as handle:
-            payload = json.load(handle)
-    except (OSError, ValueError):
-        return []
-    entries = payload.get("messages") if isinstance(payload, dict) else None
-    if not isinstance(entries, list):
-        return []
-    out = []
-    for item in entries:
-        if (
-            isinstance(item, dict)
-            and item.get("role") in ("user", "assistant")
-            and isinstance(item.get("content"), str)
-        ):
-            out.append({"role": item["role"], "content": item["content"]})
-    return out
-
-
-def save_session(name: str, entries: list) -> None:
-    path = _session_file(name)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(
-            {"updated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "messages": entries},
-            handle,
-            ensure_ascii=False,
-            indent=1,
-        )
-    os.replace(tmp, path)  # atomic: a crash never leaves half a session behind
-
-
-def replay_session(entries: list, turns: int) -> list:
-    """The last ``turns`` exchanges, trimmed to the replay budget.
-
-    Newest messages are kept first while they fit, then the slice is flipped
-    back into chronological order and forced to start on a user turn, so the
-    request never opens with an orphaned assistant message.
-    """
-    if turns <= 0:
-        return []
-    tail = entries[-2 * int(turns) :] if len(entries) > 2 * int(turns) else entries[:]
-    chosen = []
-    budget = _PROMPT_CHAR_BUDGET
-    for item in reversed(tail):
-        cost = len(item["content"])
-        if cost > budget and chosen:
-            break
-        chosen.append(item)
-        budget -= cost
-    chosen.reverse()
-    while chosen and chosen[0]["role"] != "user":
-        chosen.pop(0)
-    return chosen
 
 
 def _unload_models(api_base_url: str, model: str, mode: str) -> str:
@@ -259,17 +162,15 @@ class LLMChat:
     DESCRIPTION = (
         "Chat with any OpenAI-compatible LLM. Sends every image from images_pipe "
         "at its native resolution, and takes its system prompt from a dropdown of "
-        "the .txt files in prompts/. Stateless by default; context_mode=session "
-        "replays and records a saved conversation instead."
+        "the .txt files in prompts/."
     )
 
-    RETURN_TYPES = ("STRING", "STRING", "STRING", "STRING")
-    RETURN_NAMES = ("text", "reasoning", "status", "history")
+    RETURN_TYPES = ("STRING", "STRING", "STRING")
+    RETURN_NAMES = ("text", "reasoning", "status")
     OUTPUT_TOOLTIPS = (
         "The model's answer.",
         "The thinking block, when the server returns it separately.",
-        "What was sent and what came back (usage, applied parameters, replay info).",
-        "The session history after this run, as JSON — empty when context_mode=off.",
+        "What was sent and what came back (usage, applied parameters).",
     )
 
     @classmethod
@@ -339,23 +240,7 @@ class LLMChat:
                 "image_max_count": ("INT", {"default": 16, "min": 1, "max": 64}),
                 "temperature": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 2.0, "step": 0.05}),
                 "top_p": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
-                "seed": (
-                    "INT",
-                    {
-                        "default": -1,
-                        "min": -1,
-                        "max": 0xFFFFFFFFFFFFFFFF,
-                        # ComfyUI gives any INT named ``seed`` a "control after
-                        # generate" widget that defaults to *randomize* — a new
-                        # seed every queue, i.e. a changed cache key and a fresh
-                        # LLM request every time. Default it to fixed instead;
-                        # switch it to randomize when a new answer is wanted.
-                        "control_after_generate": "fixed",
-                        "tooltip": "Sent to the server when >= 0. The widget above "
-                        "defaults to 'fixed', so queueing the same graph reuses the "
-                        "cached answer instead of asking the model again.",
-                    },
-                ),
+                "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFFFFFFFFFF}),
                 "thinking": (
                     ["default", "on", "off"],
                     {
@@ -383,46 +268,6 @@ class LLMChat:
                     },
                 ),
                 "timeout_sec": ("INT", {"default": 300, "min": 10, "max": 3600}),
-                # --- added later: keep new widgets at the END ---
-                # ComfyUI restores a saved workflow's widgets positionally, so a
-                # widget inserted in the middle shifts every value after it. These
-                # four must stay last or old workflows load with the wrong numbers.
-                "context_mode": (
-                    ["off", "session"],
-                    {
-                        "default": "off",
-                        "tooltip": "off = stateless single turn. session = replay the last "
-                        "context_turns exchanges from a saved session and write this one "
-                        "back, so the next queue continues the conversation.",
-                    },
-                ),
-                "session_name": (
-                    "STRING",
-                    {
-                        "default": "default",
-                        "multiline": False,
-                        "tooltip": "Which saved conversation to use. Different names keep "
-                        "separate histories; the files live in user/multiimage_llm/sessions.",
-                    },
-                ),
-                "context_turns": (
-                    "INT",
-                    {
-                        "default": 4,
-                        "min": 0,
-                        "max": 50,
-                        "tooltip": "How many previous exchanges to replay. 0 sends no "
-                        "history but still records this one. Ignored when context_mode=off.",
-                    },
-                ),
-                "context_reset": (
-                    "BOOLEAN",
-                    {
-                        "default": False,
-                        "tooltip": "Clear the session before asking, so this run starts "
-                        "from an empty history. Ignored when context_mode=off.",
-                    },
-                ),
             },
         }
 
@@ -436,10 +281,6 @@ class LLMChat:
         images_pipe=None,
         system_prompt_text="",
         image_max_count=16,
-        context_mode="off",
-        session_name="default",
-        context_turns=4,
-        context_reset=False,
         temperature=0.7,
         top_p=1.0,
         seed=-1,
@@ -468,23 +309,6 @@ class LLMChat:
                 raise ValueError(f"读不到预设 '{system_prompt}': {exc}") from exc
             source = f"{system_prompt}（{len(prompt_text)} 字符）"
 
-        # --- optional conversation memory ---
-        context_mode = str(context_mode or "off").strip().lower()
-        session_name = str(session_name or "default").strip() or "default"
-        turns = int(context_turns)
-        stored: list = []
-        replayed: list = []
-        memory_line = "context=off（单轮，不读写历史）"
-        if context_mode == "session":
-            stored = [] if context_reset else load_session(session_name)
-            replayed = replay_session(stored, turns)
-            memory_line = (
-                f"context=session:{session_name}"
-                f"（已有 {len(stored)} 条，本次带入 {len(replayed)} 条）"
-            )
-            if context_reset:
-                memory_line += "，已重置"
-
         images = [t for t in (images_pipe or []) if t is not None][: int(image_max_count)]
 
         if images:
@@ -500,7 +324,6 @@ class LLMChat:
         messages: list = []
         if prompt_text:
             messages.append({"role": "system", "content": prompt_text})
-        messages.extend(replayed)
         messages.append({"role": "user", "content": user_content})
 
         body = {
@@ -538,41 +361,12 @@ class LLMChat:
         text = message.get("content") or ""
         reasoning = message.get("reasoning_content") or message.get("reasoning") or ""
 
-        history_json = "[]"
-        if context_mode == "session":
-            if text:
-                turn_text = user_prompt
-                if images:
-                    turn_text += (
-                        f"\n\n（本轮附带 {len(images)} 张参考图，历史中不会重复发送）"
-                    )
-                stored = stored + [
-                    {"role": "user", "content": turn_text},
-                    {"role": "assistant", "content": text},
-                ]
-                stored = stored[-_KEEP_MESSAGES:]
-                try:
-                    save_session(session_name, stored)
-                    memory_line += f"，已写入（现有 {len(stored)} 条）"
-                except OSError as exc:
-                    memory_line += f"，⚠️ 写入失败: {exc}"
-            elif context_reset:
-                try:
-                    save_session(session_name, [])
-                    memory_line += "，已清空（回答为空）"
-                except OSError as exc:
-                    memory_line += f"，⚠️ 清空失败: {exc}"
-            else:
-                memory_line += "，回答为空，未写入"
-            history_json = json.dumps(stored, ensure_ascii=False)
-
         usage = payload.get("usage") or {}
         status = (
             f"model={model}\n"
             f"system_prompt={source}\n"
             f"images={len(images)}  max_tokens={int(max_tokens)}  "
             f"temperature={float(temperature)}  thinking={thinking}\n"
-            f"{memory_line}\n"
             f"finish_reason={choice.get('finish_reason')}\n"
             f"usage={json.dumps(usage, ensure_ascii=False)}\n"
             f"text={len(text)} 字符  reasoning={len(reasoning)} 字符"
@@ -587,7 +381,7 @@ class LLMChat:
         # something consumes it, and this is exactly the text you need when a run
         # goes wrong.
         print(f"[LLMChat]\n{status}")
-        return {"ui": {"text": [status]}, "result": (text, reasoning, status, history_json)}
+        return {"ui": {"text": [status]}, "result": (text, reasoning, status)}
 
 
 NODE_CLASS_MAPPINGS = {"LLMChat": LLMChat}
@@ -611,4 +405,4 @@ def _register_routes() -> None:
 try:
     _register_routes()
 except Exception as exc:  # headless imports / registry scanners
-    print(f"[MultiImageLLM] 未注册预设路由（{exc}）")
+    print(f"[QwenPE] 未注册预设路由（{exc}）")
